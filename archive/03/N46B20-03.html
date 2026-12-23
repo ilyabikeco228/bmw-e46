@@ -1,0 +1,93 @@
+<!doctype html><html lang="ru"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>N46B20 / 03 • Вкладыши</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10161d;color:#eef3f8;font:15px system-ui}main{display:grid;grid-template-columns:1fr 350px;max-width:1280px;margin:auto}section{position:relative;background:radial-gradient(#253343,#0c131b);height:100dvh;min-height:520px;overflow:hidden}canvas{width:100%;height:100%;touch-action:none;cursor:grab}aside{max-height:100dvh;overflow:auto;padding:32px 26px;background:#161f29}small,b{color:#77dbc8;letter-spacing:2px;font: bold 12px monospace}h1{font-size:30px;margin:12px 0 22px}button{background:#263442;border:1px solid #405363;border-radius:8px;color:inherit;padding:10px 12px;cursor:pointer;font:inherit}button.on,#go{background:#81e0cd;color:#102831}nav,div{display:flex;gap:6px;justify-content:space-between;align-items:center}nav button{flex:1;padding:9px 4px}div{margin:16px 0 6px}input{width:100%;accent-color:#74d7c6}strong,output{font:16px monospace}hr{border:0;border-top:1px solid #33414e;margin:22px 0}p{color:#aec0cf;font-size:13px;line-height:1.55}em{color:#ffc47a;font-style:normal}header,footer{position:absolute;left:20px;top:20px;pointer-events:none}footer{top:auto;bottom:15px;font-size:12px;color:#a6b9cb}a{color:#81e0cd}@media(max-width:740px){main{display:block}section{height:52dvh;min-height:340px}aside{max-height:none;padding:16px}h1{font-size:22px;margin:5px 0 10px}header{top:8px;left:10px}footer{bottom:6px}}
+</style><main><section><canvas id="cv"></canvas><header><b>BMW / E46 &nbsp; • &nbsp; N46B20</b></header><footer>Тяни для вращения · Колесо для масштаба</footer></section><aside><small>03 &nbsp; / &nbsp; КРИВОШИПНЫЙ МЕХАНИЗМ</small><h1>Шатунные вкладыши</h1>
+<nav id="views"><button>Сборка</button><button>Разрез</button><button>Шатун</button><button class="on">Вкладыши</button></nav>
+<article id="detail"><div>Раздвинуть вкладыши <output id="mm"></output></div>
+<input aria-label="Раздвинуть вкладыши" id="spread" type=range min=0 max=20 value=14>
+<p><b>Верхний</b> и <em>нижний</em> вкладыши показаны вокруг шатунной шейки. Сдвинь ползунок влево до упора, чтобы собрать пару.</p></article>
+<div>Разность диаметров <output id="gap"></output></div>
+<input aria-label="Разность диаметров, мкм" id="delta" type=range min=25 max=70 value=50>
+<div>Толщина стенки <strong id="thick"></strong></div>
+<p>Шейка Ø49,983 мм. Ширина вкладыша условно 19 мм. Расчёт для концентрических окружностей без деформации и износа. <a href="https://workshop-manuals.com/bmw/3_series_e46/318i_n46_sal/3_technical_data/11__engine_(n46)/21__crankshaft_with_bearing/5_td__crankshaft_and_bearings_n46/">BMW TIS 11 21</a></p>
+<div><button id="go">▶ Пуск</button><button id="topBtn">ВМТ</button><button id="bot">НМТ</button><button id="reset">Сброс</button></div>
+<div>Угол кривошипа <output id="deg"></output></div><input aria-label="Угол" id="ang" type=range min=0 max=360 value=45>
+<div>Ход от ВМТ <strong id="disp"></strong></div><div>Наклон шатуна <strong id="tilt"></strong></div><hr>
+<div><em>Межосевое расстояние</em><output id="len"></output></div><input aria-label="Длина шатуна" id="lengthIn" type=range min=125 max=160 step=".5" value=140>
+<p><em>140 мм — допущение.</em> Меняй длину при одном и том же угле и следи за положением поршня. Ход за пол-оборота остаётся 90 мм.</p><hr>
+<small>РАЗМЕРЫ МОДЕЛИ &nbsp; / &nbsp; ММ</small>
+<div>Палец <strong>Ø20 × 50</strong></div><div>Втулка внутри <strong>Ø20,008</strong></div><div>Под вкладыши <strong>Ø53,608</strong></div>
+<p>По <a href="https://workshop-manuals.com/bmw/1_series_e87/120i_n46_5-door/3_technical_data/11__engine_(n46)/24__connecting_rod_with_bearing/2_td__connecting_rods_and_bearings_n46/">BMW TIS 11 24</a> диапазоны составляют 20,004–20,013 и 53,600–53,616 мм. Выбраны промежуточные значения.</p>
+<p>Условная геометрия. Между бобышками 24 мм, ширина головки принята 22 мм. Из коленвала показана только шейка. Пунктир показывает траекторию оси шатунной шейки. Смещение пальца принято нулевым.</p></aside></main>
+<script>
+const $=s=>document.getElementById(s),c=$('cv'),g=c.getContext('2d'),pi=Math.PI,S=Math.sin,C=Math.cos;
+let yaw=.46,pitch=.21,zoom=1,mode=3,run=false,t=45,buf,zbuf,w,h,scale,L,cy,cz,ph,beta,model=[],part,dirty=true;
+const silver=[184,199,213],steel=[120,151,179],bronze=[224,150,62],dark=[77,102,127];
+function quad(a,b,d,e,col){part.push([a,b,d,col],[a,d,e,col])}
+function ring(x,y,z,r,R,width,col,axis=false,arc=2*pi,start=0){
+function v(i,j,k){let u=start+arc*i/80,l=j?R:r,m=(k-.5)*width;
+return axis?[x+l*C(u),y+l*S(u),z+m]:[x+m,y+l*C(u),z+l*S(u)]}
+for(let i=0;i<80;i++)for(let j of [0,1]){
+quad(v(i,j,0),v(i,j,1),v(i+1,j,1),v(i+1,j,0),col);
+quad(v(i,0,j),v(i,1,j),v(i+1,1,j),v(i+1,0,j),col)}
+if(arc<2*pi)for(let i of [0,80])quad(v(i,0,0),v(i,1,0),v(i,1,1),v(i,0,1),col)}
+function beam(a,b,col){
+let v=(u,i,j)=>[u[0]*(i-.5),u[1]+u[2]*(j-.5),u[3]],A=[],B=[];
+for(let [i,j] of [[0,0],[1,0],[1,1],[0,1]]){A.push(v(a,i,j));B.push(v(b,i,j))}
+for(let i=0;i<4;i++){let k=(i+1)%4;quad(A[i],A[k],B[k],B[i],col)}
+quad(...A,col);quad(...B,col)}
+function build(){
+model=[[],[]];part=model[0];
+if(mode<2){
+for(let [a,b,r] of [[10,13.3,42],[13.3,15.7,39],[15.7,18.7,42],[18.7,20.3,39],[20.3,22.85,42],[22.85,24.15,39],[24.15,29.5,42]])
+ring(0,0,(a+b)/2,a>=18?0:37,r,b-a,silver,true,mode?pi:2*pi,pi/2);
+for(let s of [-1,1]){
+ring(0,0,-5.5,37,42,31,silver,true,1.33,s*pi/2-.665);
+if(!mode||s<0){ring(s*19,0,0,10,15,14,silver);beam([14,0,30,10.1],[14,0,30,19],silver),part.splice(part.length-12,12).forEach(f=>{let p=f.slice(0,3).map(v=>[v[0]+s*19,v[1],v[2]]);part.push([...p,silver])})}
+}
+ring(mode?-12.5:0,0,0,6,10,mode?25:50,bronze)}
+part=model[1];
+let separation=mode===3?+$('spread').value:0,inner=(49.983+(+$('delta').value)/1000)/2;
+$('mm').value=separation+' мм';$('gap').value=$('delta').value+' мкм';$('thick').textContent=(26.804-inner).toFixed(4).replace('.',',')+' мм';
+ring(0,0,-L+separation,inner,26.804,19,[85,229,199],false,pi);
+ring(0,0,-L-separation,inner,26.804,19,bronze,false,pi,pi);
+ring(0,0,-L,0,49.983/2,26,silver);
+if(mode===3){dirty=false;return}
+ring(0,0,0,12,16,22,steel);ring(0,0,0,10.004,12,22,bronze);
+ring(0,0,-L,26.804,34.5,22,steel,false,pi);ring(0,0,-L,26.804,34.5,22,dark,false,pi,pi);
+beam([6,0,14,-10],[6,0,30,28-L],steel);
+for(let s of [-1,1]){
+beam([15,s*7,4,-10],[19,s*15,5,26-L],steel);
+for(let j of [-1,1])beam([20,s*32,10,-L],[20,s*32,10,13*j-L],j>0?steel:dark)}
+dirty=false}
+function tri(a,b,d,col){
+let x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],X=d[0]-a[0],Y=d[1]-a[1],Z=d[2]-a[2],D=x*Y-y*X;if(Math.abs(D)<.001)return;
+let nx=y*Z-z*Y,ny=z*X-x*Z,n=Math.hypot(nx,ny,D)*Math.sign(D),m=.52+.54*Math.max(0,(-.4*nx-.7*ny+.55*D)/n)+.28*Math.pow(Math.max(0,(-.21*nx-.4*ny+.892*D)/n),22);
+let color=0xff000000|Math.min(255,col[0]*m)|Math.min(255,col[1]*m)<<8|Math.min(255,col[2]*m)<<16;
+let x0=Math.max(0,Math.ceil(Math.min(a[0],b[0],d[0]))),x1=Math.min(w-1,Math.max(a[0],b[0],d[0])),y1=Math.min(h-1,Math.max(a[1],b[1],d[1]));
+for(let j=Math.max(0,Math.ceil(Math.min(a[1],b[1],d[1])));j<=y1;j++)for(let i=x0;i<=x1;i++){
+let u=((i-a[0])*Y-(j-a[1])*X)/D,v=((j-a[1])*x-(i-a[0])*y)/D;
+if(u>=-1e-6&&v>=-1e-6&&u+v<=1.000001){let depth=a[2]+u*z+v*Z,k=j*w+i;if(depth>zbuf[k]){zbuf[k]=depth;buf[k]=color}}}}
+function draw(){
+let ratio=Math.min(1.6,1100/c.clientHeight);w=c.width=Math.round(c.clientWidth*ratio);h=c.height=Math.round(c.clientHeight*ratio);
+let im=g.createImageData(w,h);buf=new Uint32Array(im.data.buffer);zbuf=new Float32Array(w*h).fill(-Infinity);
+L=+$('lengthIn').value;ph=t*pi/180;beta=Math.asin(45*S(ph)/L);cz=45*C(ph)+L*C(beta);
+scale=zoom*(mode===3?Math.min(w/115,h/125):Math.min(w/200,h/(L+195)));
+if(dirty)build();
+function proj(x,y,z){if(mode===3){z-=45*C(ph);y-=45*S(ph)}else z-=L/2-2;let f=x*C(yaw)+y*S(yaw);return [w/2+scale*(y*C(yaw)-x*S(yaw)),h/2-scale*(z*C(pitch)-f*S(pitch)),scale*(f*C(pitch)+z*S(pitch))]}
+for(let k of [0,1]){
+function transform([x,y,z]){return k?proj(x,y*C(beta)-z*S(beta),cz+y*S(beta)+z*C(beta)):proj(x,y,z+cz)}
+for(let [a,b,d,col] of model[k])tri(transform(a),transform(b),transform(d),col)}
+g.putImageData(im,0,0);if(mode!==3){g.globalCompositeOperation='destination-over';g.strokeStyle='#78daca99';g.lineWidth=1.5;g.setLineDash([6,6]);g.beginPath();for(let i=0;i<=180;i++)g.lineTo(...proj(0,45*S(i*pi/90),45*C(i*pi/90)));g.stroke();}
+let fmt=x=>x.toFixed(2).replace('.',',');$('deg').value=Math.round(t)+'°';$('disp').textContent=fmt(L+45-cz)+' мм';$('tilt').textContent=fmt(beta*180/pi)+'°';$('len').value=L+' мм';$('ang').value=t}
+function stop(){run=false;$('go').textContent='▶ Пуск'}
+let last;function frame(now){if(!run)return;t=(t+Math.min(100,now-last)*.075)%360;last=now;draw();requestAnimationFrame(frame)}
+$('go').onclick=()=>{if(run)return stop();run=true;last=performance.now();$('go').textContent='Ⅱ Пауза';requestAnimationFrame(frame)};
+function set(v){stop();t=v;draw()}
+$('ang').oninput=e=>set(+e.target.value);$('lengthIn').oninput=()=>{dirty=true;draw()};$('topBtn').onclick=()=>set(0);$('bot').onclick=()=>set(180);
+$('delta').oninput=$('spread').oninput=()=>{dirty=true;draw()};
+function view(i){$('detail').hidden=i!==3;zoom=1;mode=i;dirty=true;[...$('views').children].forEach((b,j)=>b.className=i===j?'on':'');draw()}
+;[...$('views').children].forEach((b,i)=>b.onclick=()=>view(i));$('reset').onclick=()=>{yaw=.46;pitch=.21;zoom=1;$('lengthIn').value=140;$('spread').value=14;$('delta').value=50;view(3);set(45)};
+c.onpointerdown=e=>c.setPointerCapture(e.pointerId);c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId)){yaw-=e.movementX*.01;pitch=Math.max(-1.5,Math.min(1.5,pitch+e.movementY*.01));draw()}};
+c.onwheel=e=>{e.preventDefault();zoom=Math.max(.6,Math.min(3,zoom*Math.exp(-e.deltaY*.001)));draw()};window.onresize=draw;view(3);
+</script></html>
