@@ -1,0 +1,931 @@
+// N46B20 | 04–10 | mm | schematic kinematic model only
+// Assumed pitch 91, L 140, ideal valve events, simplified housings.
+// BMW TIS 11 21 / 11 24 / 12 12 E46 318i. Not for machining or clearance analysis.
+theta=45; // [0:1:720]
+animate=false;
+layers=[1,1,0,0,1,1,0,0,0,0];
+lift=8; // [0:0.5:9]
+// 0 Коленвал и приводной диск
+// 1 Поршни и шатуны
+// 2 Блок и гильзы
+// 3 ГБЦ и зажигание
+// 4 Клапаны и распредвалы
+// 5 ГРМ и Valvetronic
+// 6 Поддон, насос и балансиры
+// 7 Впуск, выпуск и топливо
+// 8 Шкивы и навесное
+// 9 Крышки
+
+bore=84; clearance=0.024; H=50.5; CH=29.5; pinD=20; pinL=50;
+R=(bore-clearance)/2; Z=H-CH;
+section=false; show_pin=true; pull=0;
+module axial(d,l){translate([0,0,Z])rotate([0,90,0])cylinder(d=d,h=l,center=true);}
+module piston(){
+difference(){
+ union(){
+ difference(){
+ cylinder(r=R,h=H);
+ translate([0,0,-1])cylinder(r=37,h=H-6);
+ for(s=[-1,1]) translate([s*50,0,14])cube([48,100,34],center=true);
+ for(a=[[6,1.3],[10,1.6],[15,2.4]])
+ translate([0,0,H-a[0]-a[1]/2])difference(){
+ cylinder(r=43,h=a[1]); translate([0,0,-1]) cylinder(r=39,h=a[1]+2);}
+ }
+ for(s=[-1,1])translate([s*19,0,25])union(){
+ cube([14,30,30],center=true);
+ translate([0,0,-4])rotate([0,90,0])cylinder(r=15,h=14,center=true);
+ }
+ translate([0,0,39])cylinder(r=36,h=7);
+ }
+ axial(pinD,100);
+ if(section) translate([0,-50,25])cube(100,center=true);
+}}
+
+// 02 • N46 • BMW TIS 11 24. Bore limits 53.600–53.616 and 20.004–20.013.
+// All exterior dimensions and L are assumptions. No bolts or complete crankshaft.
+L=140; // [125:0.5:160]
+angle=45; // [0:1:360]
+play=false;
+rod_only=false;
+W=22;
+small=20.008;
+big=53.608;
+a=animate?720*$t:theta;
+beta=asin(45*sin(a)/L);
+height=45*cos(a)+L*cos(beta);
+assert(L>45 && W<24);
+module disc(d,w,z){translate([0,0,z])rotate([0,90,0])cylinder(d=d,h=w,center=true);}
+module blank(){
+ difference(){
+ union(){
+ disc(32,W,0);
+ disc(69,22,-L);
+ for(s=[-1,1])hull(){
+ translate([0,s*7,-10])cube([15,4,3],center=true);
+ translate([0,s*15,26-L])cube([19,5,4],center=true);}
+ hull(){
+ translate([0,0,-10])cube([6,14,3],center=true);
+ translate([0,0,26-L])cube([6,30,4],center=true);}
+ for(s=[-1,1])translate([0,s*32,-L])cube([20,10,26],center=true);
+ }
+ disc(24,40,0);
+ disc(big,40,-L);
+ for(s=[-1,1])translate([0,s*32,-L])cylinder(d=6,h=50,center=true);
+ }}
+// 03 • installed shells, idealized. BMW TIS 11 21, STD journal.
+journal=49.983;
+deltaD=0.050;
+shellW=19; // assumed
+spread=0; // [0:1:20]
+shells_only=false;
+inner=journal+deltaD;
+assert(inner<big && deltaD>0 && shellW<=22);
+module bearings(){
+ for(side=[-1,1])color(side>0?"Turquoise":"Goldenrod")
+ translate([0,0,shells_only?spread*side:(side<0?-spread:0)])intersection(){
+ difference(){disc(big,shellW,-L);disc(inner,shellW+2,-L);}
+
+ translate([0,0,-L+side*40])cube(80,center=true);
+ }
+ 
+}
+module rod(){
+ bearings();
+ if(!shells_only){
+ color("SlateGray")intersection(){blank();translate([0,0,100-L])cube(200,center=true);}
+ translate([0,0,-2*spread])color("DimGray")intersection(){blank();translate([0,0,-100-L])cube(200,center=true);}
+ color("DarkGoldenrod")difference(){disc(24,W,0);disc(small,40,0);}
+}
+}
+
+$fn=48;
+function cycle(i)=(a+720-[0,540,180,360][i])%720;
+function move(i,s)=let(q=cycle(i)-(s>0?360:180)) q>0 && q<180 ? (s>0?lift:8)*pow(sin(q),2) : 0;
+module component(kind,i,s){
+ q=cycle(i); x=136.5-91*i; b=asin(45*sin(q)/L);
+ h=45*cos(q)+L*cos(b);
+ if(kind=="fixed") children();
+ if(kind=="rot")rotate([-a,0,0])children();
+ if(kind=="piston")translate([x,0,h-Z]){color("Silver")piston();color("Goldenrod")difference(){axial(pinD,pinL);axial(12,pinL+2);}}
+ if(kind=="rod")translate([x,0,h])rotate([b,0,0])rod();
+ if(kind=="valve")translate([0,0,-move(i,s)])children();
+ if(kind=="cam")translate([0,36*s,310])rotate([((s>0?450:270)-q)/2,0,0])children();
+ if(kind=="drive")translate([0,36*s,310])rotate([-a/2,0,0])children();
+ if(kind=="balance")translate([0,43*s,-109])rotate([2*a*s,0,0])children();
+}
+module tube(r,d,hole,arc,start){
+ if(arc==360)difference(){cylinder(r=r,h=d,center=true);if(hole>0)cylinder(r=hole,h=d+1,center=true);}
+ else rotate([0,0,start])rotate_extrude(angle=arc)translate([hole,-d/2])square([r-hole,d]);
+}
+if(layers[0])component("rot",0,0){
+color("#738fa7")translate([182.00000,0.00000,0.00000])rotate([90,0,90])tube(28,21,0,360,0);
+color("#738fa7")translate([91.00000,0.00000,0.00000])rotate([90,0,90])tube(28,21,0,360,0);
+color("#738fa7")translate([0.00000,0.00000,0.00000])rotate([90,0,90])tube(28,21,0,360,0);
+color("#738fa7")translate([-91.00000,0.00000,0.00000])rotate([90,0,90])tube(28,21,0,360,0);
+color("#738fa7")translate([-182.00000,0.00000,0.00000])rotate([90,0,90])tube(28,21,0,360,0);
+color("#738fa7")translate([207.00000,0.00000,0.00000])rotate([90,0,90])tube(18,30,0,360,0);
+color("#738fa7")translate([-202.00000,0.00000,0.00000])rotate([90,0,90])tube(44,20,0,360,0);
+color("#344858")translate([-217.00000,0.00000,0.00000])rotate([90,0,90])tube(115,10,21,360,0);
+color("#bdcedc")translate([-217.00000,0.00000,0.00000])rotate([90,0,90])tube(118,9,111,360,0);
+color("#202e3e")translate([-211.00000,81.00000,0.00000])rotate([90,0,90])tube(7,3,0,360,0);
+color("#202e3e")translate([-211.00000,70.14806,40.50000])rotate([90,0,90])tube(7,3,0,360,0);
+color("#202e3e")translate([-211.00000,40.50000,70.14806])rotate([90,0,90])tube(7,3,0,360,0);
+color("#202e3e")translate([-211.00000,0.00000,81.00000])rotate([90,0,90])tube(7,3,0,360,0);
+color("#202e3e")translate([-211.00000,-40.50000,70.14806])rotate([90,0,90])tube(7,3,0,360,0);
+color("#202e3e")translate([-211.00000,-70.14806,40.50000])rotate([90,0,90])tube(7,3,0,360,0);
+color("#202e3e")translate([-211.00000,-81.00000,0.00000])rotate([90,0,90])tube(7,3,0,360,0);
+color("#202e3e")translate([-211.00000,-70.14806,-40.50000])rotate([90,0,90])tube(7,3,0,360,0);
+color("#202e3e")translate([-211.00000,-40.50000,-70.14806])rotate([90,0,90])tube(7,3,0,360,0);
+color("#202e3e")translate([-211.00000,-0.00000,-81.00000])rotate([90,0,90])tube(7,3,0,360,0);
+color("#202e3e")translate([-211.00000,40.50000,-70.14806])rotate([90,0,90])tube(7,3,0,360,0);
+color("#202e3e")translate([-211.00000,70.14806,-40.50000])rotate([90,0,90])tube(7,3,0,360,0);
+color("#bdcedc")translate([136.50000,0.00000,45.00000])rotate([90,0,90])tube(24.9915,26,0,360,0);
+color("#738fa7")translate([112.50000,0.00000,18.00000])cube([22,50,59],center=true);
+color("#738fa7")translate([112.50000,0.00000,45.00000])rotate([90,0,90])tube(25,22,0,360,0);
+color("#738fa7")translate([112.50000,0.00000,0.00000])rotate([90,0,90])tube(33,22,0,360,0);
+color("#344858")translate([112.50000,0.00000,-38.00000])rotate([90,0,90])tube(40,21,0,360,0);
+color("#738fa7")translate([160.50000,0.00000,18.00000])cube([22,50,59],center=true);
+color("#738fa7")translate([160.50000,0.00000,45.00000])rotate([90,0,90])tube(25,22,0,360,0);
+color("#738fa7")translate([160.50000,0.00000,0.00000])rotate([90,0,90])tube(33,22,0,360,0);
+color("#344858")translate([160.50000,0.00000,-38.00000])rotate([90,0,90])tube(40,21,0,360,0);
+color("#bdcedc")translate([45.50000,0.00000,-45.00000])rotate([90,0,90])tube(24.9915,26,0,360,0);
+color("#738fa7")translate([21.50000,0.00000,-18.00000])cube([22,50,59],center=true);
+color("#738fa7")translate([21.50000,0.00000,-45.00000])rotate([90,0,90])tube(25,22,0,360,0);
+color("#738fa7")translate([21.50000,0.00000,0.00000])rotate([90,0,90])tube(33,22,0,360,0);
+color("#344858")translate([21.50000,0.00000,38.00000])rotate([90,0,90])tube(40,21,0,360,0);
+color("#738fa7")translate([69.50000,0.00000,-18.00000])cube([22,50,59],center=true);
+color("#738fa7")translate([69.50000,0.00000,-45.00000])rotate([90,0,90])tube(25,22,0,360,0);
+color("#738fa7")translate([69.50000,0.00000,0.00000])rotate([90,0,90])tube(33,22,0,360,0);
+color("#344858")translate([69.50000,0.00000,38.00000])rotate([90,0,90])tube(40,21,0,360,0);
+color("#bdcedc")translate([-45.50000,0.00000,-45.00000])rotate([90,0,90])tube(24.9915,26,0,360,0);
+color("#738fa7")translate([-69.50000,0.00000,-18.00000])cube([22,50,59],center=true);
+color("#738fa7")translate([-69.50000,0.00000,-45.00000])rotate([90,0,90])tube(25,22,0,360,0);
+color("#738fa7")translate([-69.50000,0.00000,0.00000])rotate([90,0,90])tube(33,22,0,360,0);
+color("#344858")translate([-69.50000,0.00000,38.00000])rotate([90,0,90])tube(40,21,0,360,0);
+color("#738fa7")translate([-21.50000,0.00000,-18.00000])cube([22,50,59],center=true);
+color("#738fa7")translate([-21.50000,0.00000,-45.00000])rotate([90,0,90])tube(25,22,0,360,0);
+color("#738fa7")translate([-21.50000,0.00000,0.00000])rotate([90,0,90])tube(33,22,0,360,0);
+color("#344858")translate([-21.50000,0.00000,38.00000])rotate([90,0,90])tube(40,21,0,360,0);
+color("#bdcedc")translate([-136.50000,0.00000,45.00000])rotate([90,0,90])tube(24.9915,26,0,360,0);
+color("#738fa7")translate([-160.50000,0.00000,18.00000])cube([22,50,59],center=true);
+color("#738fa7")translate([-160.50000,0.00000,45.00000])rotate([90,0,90])tube(25,22,0,360,0);
+color("#738fa7")translate([-160.50000,0.00000,0.00000])rotate([90,0,90])tube(33,22,0,360,0);
+color("#344858")translate([-160.50000,0.00000,-38.00000])rotate([90,0,90])tube(40,21,0,360,0);
+color("#738fa7")translate([-112.50000,0.00000,18.00000])cube([22,50,59],center=true);
+color("#738fa7")translate([-112.50000,0.00000,45.00000])rotate([90,0,90])tube(25,22,0,360,0);
+color("#738fa7")translate([-112.50000,0.00000,0.00000])rotate([90,0,90])tube(33,22,0,360,0);
+color("#344858")translate([-112.50000,0.00000,-38.00000])rotate([90,0,90])tube(40,21,0,360,0);
+}
+if(layers[1])component("piston",0,0){
+}
+if(layers[1])component("rod",0,0){
+}
+if(layers[2])component("fixed",0,0){
+color("#738fa7")translate([136.50000,0.00000,151.00000])tube(45,128,42,360,0);
+color("#738fa7")translate([136.50000,-59.00000,147.00000])cube([90,25,136],center=true);
+color("#bdcedc")translate([136.50000,-73.00000,147.00000])cube([9,5,134],center=true);
+color("#bdcedc")translate([136.50000,-72.00000,87.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([136.50000,-72.00000,168.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([136.50000,-72.00000,208.00000])cube([91,9,6],center=true);
+color("#344858")translate([136.50000,-79.00000,16.00000])cube([91,10,127],center=true);
+color("#738fa7")translate([136.50000,-85.00000,20.00000])cube([12,6,129],center=true);
+color("#738fa7")translate([136.50000,-80.00000,-47.00000])cube([91,22,8],center=true);
+color("#738fa7")translate([136.50000,-80.00000,78.00000])cube([91,22,8],center=true);
+color("#738fa7")translate([136.50000,59.00000,147.00000])cube([90,25,136],center=true);
+color("#bdcedc")translate([136.50000,73.00000,147.00000])cube([9,5,134],center=true);
+color("#bdcedc")translate([136.50000,72.00000,87.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([136.50000,72.00000,168.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([136.50000,72.00000,208.00000])cube([91,9,6],center=true);
+color("#344858")translate([136.50000,79.00000,16.00000])cube([91,10,127],center=true);
+color("#738fa7")translate([136.50000,85.00000,20.00000])cube([12,6,129],center=true);
+color("#738fa7")translate([136.50000,80.00000,-47.00000])cube([91,22,8],center=true);
+color("#738fa7")translate([136.50000,80.00000,78.00000])cube([91,22,8],center=true);
+}
+if(layers[3])component("fixed",0,0){
+color("#bdcedc")translate([136.50000,-56.00000,252.00000])cube([91,39,73],center=true);
+color("#738fa7")translate([136.50000,-57.00000,219.00000])cube([91,46,6],center=true);
+color("#738fa7")translate([136.50000,-57.00000,283.00000])cube([91,46,6],center=true);
+color("#202e3e")translate([136.50000,-54.00000,294.00000])cube([91,47,18],center=true);
+color("#bdcedc")translate([136.50000,56.00000,252.00000])cube([91,39,73],center=true);
+color("#738fa7")translate([136.50000,57.00000,219.00000])cube([91,46,6],center=true);
+color("#738fa7")translate([136.50000,57.00000,283.00000])cube([91,46,6],center=true);
+color("#202e3e")translate([136.50000,54.00000,294.00000])cube([91,47,18],center=true);
+color("#bdcedc")translate([136.50000,0.00000,257.00000])tube(8,75,0,360,0);
+color("#344858")translate([136.50000,0.00000,307.00000])tube(13,39,0,360,0);
+color("#202e3e")translate([136.50000,0.00000,342.00000])cube([36,32,31],center=true);
+}
+if(layers[4])component("valve",0,-1){
+color("#ed8056")translate([118.50000,-18.00000,221.00000])tube(13,4,0,360,0);
+color("#bdcedc")translate([118.50000,-18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([118.50000,-18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([118.50000,-18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([118.50000,-18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([118.50000,-18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([118.50000,-18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([118.50000,-18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([118.50000,-18.00000,289.00000])tube(10,4,0,360,0);
+color("#ed8056")translate([154.50000,-18.00000,221.00000])tube(13,4,0,360,0);
+color("#bdcedc")translate([154.50000,-18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([154.50000,-18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([154.50000,-18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([154.50000,-18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([154.50000,-18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([154.50000,-18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([154.50000,-18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([154.50000,-18.00000,289.00000])tube(10,4,0,360,0);
+}
+if(layers[4])component("cam",0,-1){
+color("#738fa7")translate([118.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+color("#738fa7")translate([154.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+}
+if(layers[4])component("valve",0,1){
+color("#48ccc4")translate([118.50000,18.00000,221.00000])tube(15,4,0,360,0);
+color("#bdcedc")translate([118.50000,18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([118.50000,18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([118.50000,18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([118.50000,18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([118.50000,18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([118.50000,18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([118.50000,18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([118.50000,18.00000,289.00000])tube(10,4,0,360,0);
+color("#48ccc4")translate([154.50000,18.00000,221.00000])tube(15,4,0,360,0);
+color("#bdcedc")translate([154.50000,18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([154.50000,18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([154.50000,18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([154.50000,18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([154.50000,18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([154.50000,18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([154.50000,18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([154.50000,18.00000,289.00000])tube(10,4,0,360,0);
+}
+if(layers[4])component("cam",0,1){
+color("#738fa7")translate([118.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+color("#738fa7")translate([154.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+}
+if(layers[1])component("piston",1,0){
+}
+if(layers[1])component("rod",1,0){
+}
+if(layers[2])component("fixed",0,0){
+color("#738fa7")translate([45.50000,0.00000,151.00000])tube(45,128,42,360,0);
+color("#738fa7")translate([45.50000,-59.00000,147.00000])cube([90,25,136],center=true);
+color("#bdcedc")translate([45.50000,-73.00000,147.00000])cube([9,5,134],center=true);
+color("#bdcedc")translate([45.50000,-72.00000,87.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([45.50000,-72.00000,168.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([45.50000,-72.00000,208.00000])cube([91,9,6],center=true);
+color("#344858")translate([45.50000,-79.00000,16.00000])cube([91,10,127],center=true);
+color("#738fa7")translate([45.50000,-85.00000,20.00000])cube([12,6,129],center=true);
+color("#738fa7")translate([45.50000,-80.00000,-47.00000])cube([91,22,8],center=true);
+color("#738fa7")translate([45.50000,-80.00000,78.00000])cube([91,22,8],center=true);
+color("#738fa7")translate([45.50000,59.00000,147.00000])cube([90,25,136],center=true);
+color("#bdcedc")translate([45.50000,73.00000,147.00000])cube([9,5,134],center=true);
+color("#bdcedc")translate([45.50000,72.00000,87.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([45.50000,72.00000,168.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([45.50000,72.00000,208.00000])cube([91,9,6],center=true);
+color("#344858")translate([45.50000,79.00000,16.00000])cube([91,10,127],center=true);
+color("#738fa7")translate([45.50000,85.00000,20.00000])cube([12,6,129],center=true);
+color("#738fa7")translate([45.50000,80.00000,-47.00000])cube([91,22,8],center=true);
+color("#738fa7")translate([45.50000,80.00000,78.00000])cube([91,22,8],center=true);
+}
+if(layers[3])component("fixed",0,0){
+color("#bdcedc")translate([45.50000,-56.00000,252.00000])cube([91,39,73],center=true);
+color("#738fa7")translate([45.50000,-57.00000,219.00000])cube([91,46,6],center=true);
+color("#738fa7")translate([45.50000,-57.00000,283.00000])cube([91,46,6],center=true);
+color("#202e3e")translate([45.50000,-54.00000,294.00000])cube([91,47,18],center=true);
+color("#bdcedc")translate([45.50000,56.00000,252.00000])cube([91,39,73],center=true);
+color("#738fa7")translate([45.50000,57.00000,219.00000])cube([91,46,6],center=true);
+color("#738fa7")translate([45.50000,57.00000,283.00000])cube([91,46,6],center=true);
+color("#202e3e")translate([45.50000,54.00000,294.00000])cube([91,47,18],center=true);
+color("#bdcedc")translate([45.50000,0.00000,257.00000])tube(8,75,0,360,0);
+color("#344858")translate([45.50000,0.00000,307.00000])tube(13,39,0,360,0);
+color("#202e3e")translate([45.50000,0.00000,342.00000])cube([36,32,31],center=true);
+}
+if(layers[4])component("valve",1,-1){
+color("#ed8056")translate([27.50000,-18.00000,221.00000])tube(13,4,0,360,0);
+color("#bdcedc")translate([27.50000,-18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([27.50000,-18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([27.50000,-18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([27.50000,-18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([27.50000,-18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([27.50000,-18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([27.50000,-18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([27.50000,-18.00000,289.00000])tube(10,4,0,360,0);
+color("#ed8056")translate([63.50000,-18.00000,221.00000])tube(13,4,0,360,0);
+color("#bdcedc")translate([63.50000,-18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([63.50000,-18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([63.50000,-18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([63.50000,-18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([63.50000,-18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([63.50000,-18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([63.50000,-18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([63.50000,-18.00000,289.00000])tube(10,4,0,360,0);
+}
+if(layers[4])component("cam",1,-1){
+color("#738fa7")translate([27.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+color("#738fa7")translate([63.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+}
+if(layers[4])component("valve",1,1){
+color("#48ccc4")translate([27.50000,18.00000,221.00000])tube(15,4,0,360,0);
+color("#bdcedc")translate([27.50000,18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([27.50000,18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([27.50000,18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([27.50000,18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([27.50000,18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([27.50000,18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([27.50000,18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([27.50000,18.00000,289.00000])tube(10,4,0,360,0);
+color("#48ccc4")translate([63.50000,18.00000,221.00000])tube(15,4,0,360,0);
+color("#bdcedc")translate([63.50000,18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([63.50000,18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([63.50000,18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([63.50000,18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([63.50000,18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([63.50000,18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([63.50000,18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([63.50000,18.00000,289.00000])tube(10,4,0,360,0);
+}
+if(layers[4])component("cam",1,1){
+color("#738fa7")translate([27.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+color("#738fa7")translate([63.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+}
+if(layers[1])component("piston",2,0){
+}
+if(layers[1])component("rod",2,0){
+}
+if(layers[2])component("fixed",0,0){
+color("#738fa7")translate([-45.50000,0.00000,151.00000])tube(45,128,42,360,0);
+color("#738fa7")translate([-45.50000,-59.00000,147.00000])cube([90,25,136],center=true);
+color("#bdcedc")translate([-45.50000,-73.00000,147.00000])cube([9,5,134],center=true);
+color("#bdcedc")translate([-45.50000,-72.00000,87.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([-45.50000,-72.00000,168.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([-45.50000,-72.00000,208.00000])cube([91,9,6],center=true);
+color("#344858")translate([-45.50000,-79.00000,16.00000])cube([91,10,127],center=true);
+color("#738fa7")translate([-45.50000,-85.00000,20.00000])cube([12,6,129],center=true);
+color("#738fa7")translate([-45.50000,-80.00000,-47.00000])cube([91,22,8],center=true);
+color("#738fa7")translate([-45.50000,-80.00000,78.00000])cube([91,22,8],center=true);
+color("#738fa7")translate([-45.50000,59.00000,147.00000])cube([90,25,136],center=true);
+color("#bdcedc")translate([-45.50000,73.00000,147.00000])cube([9,5,134],center=true);
+color("#bdcedc")translate([-45.50000,72.00000,87.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([-45.50000,72.00000,168.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([-45.50000,72.00000,208.00000])cube([91,9,6],center=true);
+color("#344858")translate([-45.50000,79.00000,16.00000])cube([91,10,127],center=true);
+color("#738fa7")translate([-45.50000,85.00000,20.00000])cube([12,6,129],center=true);
+color("#738fa7")translate([-45.50000,80.00000,-47.00000])cube([91,22,8],center=true);
+color("#738fa7")translate([-45.50000,80.00000,78.00000])cube([91,22,8],center=true);
+}
+if(layers[3])component("fixed",0,0){
+color("#bdcedc")translate([-45.50000,-56.00000,252.00000])cube([91,39,73],center=true);
+color("#738fa7")translate([-45.50000,-57.00000,219.00000])cube([91,46,6],center=true);
+color("#738fa7")translate([-45.50000,-57.00000,283.00000])cube([91,46,6],center=true);
+color("#202e3e")translate([-45.50000,-54.00000,294.00000])cube([91,47,18],center=true);
+color("#bdcedc")translate([-45.50000,56.00000,252.00000])cube([91,39,73],center=true);
+color("#738fa7")translate([-45.50000,57.00000,219.00000])cube([91,46,6],center=true);
+color("#738fa7")translate([-45.50000,57.00000,283.00000])cube([91,46,6],center=true);
+color("#202e3e")translate([-45.50000,54.00000,294.00000])cube([91,47,18],center=true);
+color("#bdcedc")translate([-45.50000,0.00000,257.00000])tube(8,75,0,360,0);
+color("#344858")translate([-45.50000,0.00000,307.00000])tube(13,39,0,360,0);
+color("#202e3e")translate([-45.50000,0.00000,342.00000])cube([36,32,31],center=true);
+}
+if(layers[4])component("valve",2,-1){
+color("#ed8056")translate([-63.50000,-18.00000,221.00000])tube(13,4,0,360,0);
+color("#bdcedc")translate([-63.50000,-18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([-63.50000,-18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-63.50000,-18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-63.50000,-18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-63.50000,-18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-63.50000,-18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-63.50000,-18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([-63.50000,-18.00000,289.00000])tube(10,4,0,360,0);
+color("#ed8056")translate([-27.50000,-18.00000,221.00000])tube(13,4,0,360,0);
+color("#bdcedc")translate([-27.50000,-18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([-27.50000,-18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-27.50000,-18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-27.50000,-18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-27.50000,-18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-27.50000,-18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-27.50000,-18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([-27.50000,-18.00000,289.00000])tube(10,4,0,360,0);
+}
+if(layers[4])component("cam",2,-1){
+color("#738fa7")translate([-63.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+color("#738fa7")translate([-27.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+}
+if(layers[4])component("valve",2,1){
+color("#48ccc4")translate([-63.50000,18.00000,221.00000])tube(15,4,0,360,0);
+color("#bdcedc")translate([-63.50000,18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([-63.50000,18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-63.50000,18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-63.50000,18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-63.50000,18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-63.50000,18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-63.50000,18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([-63.50000,18.00000,289.00000])tube(10,4,0,360,0);
+color("#48ccc4")translate([-27.50000,18.00000,221.00000])tube(15,4,0,360,0);
+color("#bdcedc")translate([-27.50000,18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([-27.50000,18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-27.50000,18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-27.50000,18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-27.50000,18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-27.50000,18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-27.50000,18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([-27.50000,18.00000,289.00000])tube(10,4,0,360,0);
+}
+if(layers[4])component("cam",2,1){
+color("#738fa7")translate([-63.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+color("#738fa7")translate([-27.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+}
+if(layers[1])component("piston",3,0){
+}
+if(layers[1])component("rod",3,0){
+}
+if(layers[2])component("fixed",0,0){
+color("#738fa7")translate([-136.50000,0.00000,151.00000])tube(45,128,42,360,0);
+color("#738fa7")translate([-136.50000,-59.00000,147.00000])cube([90,25,136],center=true);
+color("#bdcedc")translate([-136.50000,-73.00000,147.00000])cube([9,5,134],center=true);
+color("#bdcedc")translate([-136.50000,-72.00000,87.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([-136.50000,-72.00000,168.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([-136.50000,-72.00000,208.00000])cube([91,9,6],center=true);
+color("#344858")translate([-136.50000,-79.00000,16.00000])cube([91,10,127],center=true);
+color("#738fa7")translate([-136.50000,-85.00000,20.00000])cube([12,6,129],center=true);
+color("#738fa7")translate([-136.50000,-80.00000,-47.00000])cube([91,22,8],center=true);
+color("#738fa7")translate([-136.50000,-80.00000,78.00000])cube([91,22,8],center=true);
+color("#738fa7")translate([-136.50000,59.00000,147.00000])cube([90,25,136],center=true);
+color("#bdcedc")translate([-136.50000,73.00000,147.00000])cube([9,5,134],center=true);
+color("#bdcedc")translate([-136.50000,72.00000,87.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([-136.50000,72.00000,168.00000])cube([91,9,6],center=true);
+color("#bdcedc")translate([-136.50000,72.00000,208.00000])cube([91,9,6],center=true);
+color("#344858")translate([-136.50000,79.00000,16.00000])cube([91,10,127],center=true);
+color("#738fa7")translate([-136.50000,85.00000,20.00000])cube([12,6,129],center=true);
+color("#738fa7")translate([-136.50000,80.00000,-47.00000])cube([91,22,8],center=true);
+color("#738fa7")translate([-136.50000,80.00000,78.00000])cube([91,22,8],center=true);
+}
+if(layers[3])component("fixed",0,0){
+color("#bdcedc")translate([-136.50000,-56.00000,252.00000])cube([91,39,73],center=true);
+color("#738fa7")translate([-136.50000,-57.00000,219.00000])cube([91,46,6],center=true);
+color("#738fa7")translate([-136.50000,-57.00000,283.00000])cube([91,46,6],center=true);
+color("#202e3e")translate([-136.50000,-54.00000,294.00000])cube([91,47,18],center=true);
+color("#bdcedc")translate([-136.50000,56.00000,252.00000])cube([91,39,73],center=true);
+color("#738fa7")translate([-136.50000,57.00000,219.00000])cube([91,46,6],center=true);
+color("#738fa7")translate([-136.50000,57.00000,283.00000])cube([91,46,6],center=true);
+color("#202e3e")translate([-136.50000,54.00000,294.00000])cube([91,47,18],center=true);
+color("#bdcedc")translate([-136.50000,0.00000,257.00000])tube(8,75,0,360,0);
+color("#344858")translate([-136.50000,0.00000,307.00000])tube(13,39,0,360,0);
+color("#202e3e")translate([-136.50000,0.00000,342.00000])cube([36,32,31],center=true);
+}
+if(layers[4])component("valve",3,-1){
+color("#ed8056")translate([-154.50000,-18.00000,221.00000])tube(13,4,0,360,0);
+color("#bdcedc")translate([-154.50000,-18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([-154.50000,-18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-154.50000,-18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-154.50000,-18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-154.50000,-18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-154.50000,-18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-154.50000,-18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([-154.50000,-18.00000,289.00000])tube(10,4,0,360,0);
+color("#ed8056")translate([-118.50000,-18.00000,221.00000])tube(13,4,0,360,0);
+color("#bdcedc")translate([-118.50000,-18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([-118.50000,-18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-118.50000,-18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-118.50000,-18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-118.50000,-18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-118.50000,-18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-118.50000,-18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([-118.50000,-18.00000,289.00000])tube(10,4,0,360,0);
+}
+if(layers[4])component("cam",3,-1){
+color("#738fa7")translate([-154.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+color("#738fa7")translate([-118.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+}
+if(layers[4])component("valve",3,1){
+color("#48ccc4")translate([-154.50000,18.00000,221.00000])tube(15,4,0,360,0);
+color("#bdcedc")translate([-154.50000,18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([-154.50000,18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-154.50000,18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-154.50000,18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-154.50000,18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-154.50000,18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-154.50000,18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([-154.50000,18.00000,289.00000])tube(10,4,0,360,0);
+color("#48ccc4")translate([-118.50000,18.00000,221.00000])tube(15,4,0,360,0);
+color("#bdcedc")translate([-118.50000,18.00000,256.00000])tube(3,68,0,360,0);
+color("#738fa7")translate([-118.50000,18.00000,252.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-118.50000,18.00000,258.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-118.50000,18.00000,264.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-118.50000,18.00000,270.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-118.50000,18.00000,276.00000])tube(9,3,5,360,0);
+color("#738fa7")translate([-118.50000,18.00000,282.00000])tube(9,3,5,360,0);
+color("#e4a247")translate([-118.50000,18.00000,289.00000])tube(10,4,0,360,0);
+}
+if(layers[4])component("cam",3,1){
+color("#738fa7")translate([-154.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+color("#738fa7")translate([-118.50000,0.00000,-4.00000])rotate([90,0,90])tube(15,14,0,360,0);
+}
+if(layers[4])component("fixed",0,0){
+color("#bdcedc")translate([6.00000,-36.00000,310.00000])rotate([90,0,90])tube(10,391,0,360,0);
+color("#344858")translate([182.00000,-36.00000,310.00000])rotate([90,0,90])tube(15,15,0,360,0);
+color("#344858")translate([91.00000,-36.00000,310.00000])rotate([90,0,90])tube(15,15,0,360,0);
+color("#344858")translate([0.00000,-36.00000,310.00000])rotate([90,0,90])tube(15,15,0,360,0);
+color("#344858")translate([-91.00000,-36.00000,310.00000])rotate([90,0,90])tube(15,15,0,360,0);
+color("#344858")translate([-182.00000,-36.00000,310.00000])rotate([90,0,90])tube(15,15,0,360,0);
+color("#bdcedc")translate([6.00000,36.00000,310.00000])rotate([90,0,90])tube(10,391,0,360,0);
+color("#344858")translate([182.00000,36.00000,310.00000])rotate([90,0,90])tube(15,15,0,360,0);
+color("#344858")translate([91.00000,36.00000,310.00000])rotate([90,0,90])tube(15,15,0,360,0);
+color("#344858")translate([0.00000,36.00000,310.00000])rotate([90,0,90])tube(15,15,0,360,0);
+color("#344858")translate([-91.00000,36.00000,310.00000])rotate([90,0,90])tube(15,15,0,360,0);
+color("#344858")translate([-182.00000,36.00000,310.00000])rotate([90,0,90])tube(15,15,0,360,0);
+}
+if(layers[5])component("drive",0,-1){
+color("#e4a247")translate([202.00000,0.00000,0.00000])rotate([90,0,90])tube(34,16,12,360,0);
+color("#738fa7")translate([202.00000,0.00000,0.00000])rotate([90,0,90])tube(13,18,0,360,0);
+color("#344858")translate([211.00000,23.00000,0.00000])rotate([90,0,90])tube(5,3,0,360,0);
+color("#344858")translate([211.00000,11.50000,19.91858])rotate([90,0,90])tube(5,3,0,360,0);
+color("#344858")translate([211.00000,-11.50000,19.91858])rotate([90,0,90])tube(5,3,0,360,0);
+color("#344858")translate([211.00000,-23.00000,0.00000])rotate([90,0,90])tube(5,3,0,360,0);
+color("#344858")translate([211.00000,-11.50000,-19.91858])rotate([90,0,90])tube(5,3,0,360,0);
+color("#344858")translate([211.00000,11.50000,-19.91858])rotate([90,0,90])tube(5,3,0,360,0);
+}
+if(layers[5])component("drive",0,1){
+color("#e4a247")translate([202.00000,0.00000,0.00000])rotate([90,0,90])tube(34,16,12,360,0);
+color("#738fa7")translate([202.00000,0.00000,0.00000])rotate([90,0,90])tube(13,18,0,360,0);
+color("#344858")translate([211.00000,23.00000,0.00000])rotate([90,0,90])tube(5,3,0,360,0);
+color("#344858")translate([211.00000,11.50000,19.91858])rotate([90,0,90])tube(5,3,0,360,0);
+color("#344858")translate([211.00000,-11.50000,19.91858])rotate([90,0,90])tube(5,3,0,360,0);
+color("#344858")translate([211.00000,-23.00000,0.00000])rotate([90,0,90])tube(5,3,0,360,0);
+color("#344858")translate([211.00000,-11.50000,-19.91858])rotate([90,0,90])tube(5,3,0,360,0);
+color("#344858")translate([211.00000,11.50000,-19.91858])rotate([90,0,90])tube(5,3,0,360,0);
+}
+if(layers[5])component("fixed",0,0){
+color("#e4a247")translate([202.00000,0.00000,0.00000])rotate([90,0,90])tube(17,14,0,360,0);
+color("#bdcedc")translate([202.00000,-20.00000,0.00000])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-21.26829,7.56098])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-22.53659,15.12195])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-23.80488,22.68293])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-25.07317,30.24390])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-26.34146,37.80488])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-27.60976,45.36585])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-28.87805,52.92683])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-30.14634,60.48780])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-31.41463,68.04878])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-32.68293,75.60976])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-33.95122,83.17073])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-35.21951,90.73171])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-36.48780,98.29268])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-37.75610,105.85366])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-39.02439,113.41463])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-40.29268,120.97561])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-41.56098,128.53659])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-42.82927,136.09756])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-44.09756,143.65854])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-45.36585,151.21951])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-46.63415,158.78049])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-47.90244,166.34146])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-49.17073,173.90244])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-50.43902,181.46341])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-51.70732,189.02439])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-52.97561,196.58537])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-54.24390,204.14634])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-55.51220,211.70732])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-56.78049,219.26829])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-58.04878,226.82927])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-59.31707,234.39024])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-60.58537,241.95122])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-61.85366,249.51220])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-63.12195,257.07317])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-64.39024,264.63415])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-65.65854,272.19512])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-66.92683,279.75610])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-68.19512,287.31707])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-69.46341,294.87805])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,-70.73171,302.43902])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-72.00000,310.00000])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-72.00000,310.00000])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-71.30827,317.02325])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-69.25966,323.77660])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-65.93291,330.00053])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-61.45584,335.45584])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-56.00053,339.93291])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-49.77660,343.25966])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-43.02325,345.30827])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-36.00000,346.00000])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,-18.00000,346.00000])cube([13,37,7],center=true);
+color("#344858")translate([187.00000,-27.00000,310.00000])rotate([90,0,90])tube(18,13,0,360,0);
+color("#bdcedc")translate([202.00000,20.00000,0.00000])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,21.26829,7.56098])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,22.53659,15.12195])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,23.80488,22.68293])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,25.07317,30.24390])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,26.34146,37.80488])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,27.60976,45.36585])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,28.87805,52.92683])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,30.14634,60.48780])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,31.41463,68.04878])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,32.68293,75.60976])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,33.95122,83.17073])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,35.21951,90.73171])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,36.48780,98.29268])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,37.75610,105.85366])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,39.02439,113.41463])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,40.29268,120.97561])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,41.56098,128.53659])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,42.82927,136.09756])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,44.09756,143.65854])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,45.36585,151.21951])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,46.63415,158.78049])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,47.90244,166.34146])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,49.17073,173.90244])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,50.43902,181.46341])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,51.70732,189.02439])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,52.97561,196.58537])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,54.24390,204.14634])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,55.51220,211.70732])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,56.78049,219.26829])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,58.04878,226.82927])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,59.31707,234.39024])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,60.58537,241.95122])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,61.85366,249.51220])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,63.12195,257.07317])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,64.39024,264.63415])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,65.65854,272.19512])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,66.92683,279.75610])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,68.19512,287.31707])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,69.46341,294.87805])cube([13,7,7],center=true);
+color("#bdcedc")translate([202.00000,70.73171,302.43902])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,72.00000,310.00000])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,72.00000,310.00000])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,71.30827,317.02325])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,69.25966,323.77660])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,65.93291,330.00053])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,61.45584,335.45584])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,56.00053,339.93291])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,49.77660,343.25966])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,43.02325,345.30827])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,36.00000,346.00000])cube([13,7,7],center=true);
+color("#738fa7")translate([202.00000,18.00000,346.00000])cube([13,37,7],center=true);
+color("#344858")translate([187.00000,27.00000,310.00000])rotate([90,0,90])tube(18,13,0,360,0);
+color("#738fa7")translate([202.00000,0.00000,0.00000])rotate([90,0,90])tube(21,12,16,180,180);
+color("#e4a247")translate([0.00000,59.00000,319.00000])rotate([90,0,90])tube(9,363,0,360,0);
+color("#e4a247")translate([158.00000,59.00000,314.00000])rotate([90,0,90])tube(13,15,0,360,0);
+color("#e4a247")translate([113.00000,59.00000,314.00000])rotate([90,0,90])tube(13,15,0,360,0);
+color("#e4a247")translate([68.00000,59.00000,314.00000])rotate([90,0,90])tube(13,15,0,360,0);
+color("#e4a247")translate([23.00000,59.00000,314.00000])rotate([90,0,90])tube(13,15,0,360,0);
+color("#e4a247")translate([-22.00000,59.00000,314.00000])rotate([90,0,90])tube(13,15,0,360,0);
+color("#e4a247")translate([-67.00000,59.00000,314.00000])rotate([90,0,90])tube(13,15,0,360,0);
+color("#e4a247")translate([-112.00000,59.00000,314.00000])rotate([90,0,90])tube(13,15,0,360,0);
+color("#e4a247")translate([-157.00000,59.00000,314.00000])rotate([90,0,90])tube(13,15,0,360,0);
+color("#738fa7")translate([-111.00000,58.00000,336.00000])cube([10,23,36],center=true);
+color("#738fa7")translate([-34.00000,58.00000,336.00000])cube([10,23,36],center=true);
+color("#738fa7")translate([-182.00000,48.00000,312.00000])cube([10,27,17],center=true);
+color("#738fa7")translate([-91.00000,48.00000,312.00000])cube([10,27,17],center=true);
+color("#738fa7")translate([0.00000,48.00000,312.00000])cube([10,27,17],center=true);
+color("#738fa7")translate([91.00000,48.00000,312.00000])cube([10,27,17],center=true);
+color("#738fa7")translate([182.00000,48.00000,312.00000])cube([10,27,17],center=true);
+color("#344858")translate([-73.00000,56.00000,356.00000])rotate([90,0,90])tube(23,99,0,360,0);
+color("#bdcedc")translate([-23.00000,56.00000,356.00000])rotate([90,0,90])tube(23,7,0,360,0);
+}
+if(layers[6])component("fixed",0,0){
+color("#344858")translate([0.00000,0.00000,-143.00000])cube([359,165,10],center=true);
+color("#738fa7")translate([0.00000,-80.00000,-95.00000])cube([360,9,94],center=true);
+color("#738fa7")translate([-177.00000,0.00000,-96.00000])cube([8,155,90],center=true);
+color("#344858")translate([-152.00000,-85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([-114.00000,-85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([-76.00000,-85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([-38.00000,-85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([0.00000,-85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([38.00000,-85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([76.00000,-85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([114.00000,-85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([152.00000,-85.00000,-94.00000])cube([8,7,87],center=true);
+}
+if(layers[6])component("balance",0,-1){
+color("#738fa7")translate([0.00000,0.00000,0.00000])rotate([90,0,90])tube(10,330,0,360,0);
+color("#e4a247")translate([-120.00000,0.00000,6.00000])rotate([90,0,90])tube(14,55,0,360,0);
+color("#e4a247")translate([-40.00000,0.00000,6.00000])rotate([90,0,90])tube(14,55,0,360,0);
+color("#e4a247")translate([40.00000,0.00000,6.00000])rotate([90,0,90])tube(14,55,0,360,0);
+color("#e4a247")translate([120.00000,0.00000,6.00000])rotate([90,0,90])tube(14,55,0,360,0);
+}
+if(layers[6])component("fixed",0,0){
+color("#738fa7")translate([0.00000,80.00000,-95.00000])cube([360,9,94],center=true);
+color("#738fa7")translate([177.00000,0.00000,-96.00000])cube([8,155,90],center=true);
+color("#344858")translate([-152.00000,85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([-114.00000,85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([-76.00000,85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([-38.00000,85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([0.00000,85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([38.00000,85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([76.00000,85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([114.00000,85.00000,-94.00000])cube([8,7,87],center=true);
+color("#344858")translate([152.00000,85.00000,-94.00000])cube([8,7,87],center=true);
+}
+if(layers[6])component("balance",0,1){
+color("#738fa7")translate([0.00000,0.00000,0.00000])rotate([90,0,90])tube(10,330,0,360,0);
+color("#e4a247")translate([-120.00000,0.00000,6.00000])rotate([90,0,90])tube(14,55,0,360,0);
+color("#e4a247")translate([-40.00000,0.00000,6.00000])rotate([90,0,90])tube(14,55,0,360,0);
+color("#e4a247")translate([40.00000,0.00000,6.00000])rotate([90,0,90])tube(14,55,0,360,0);
+color("#e4a247")translate([120.00000,0.00000,6.00000])rotate([90,0,90])tube(14,55,0,360,0);
+}
+if(layers[6])component("fixed",0,0){
+color("#344858")translate([147.00000,0.00000,-106.00000])cube([42,76,45],center=true);
+color("#bdcedc")translate([149.00000,0.00000,-106.00000])rotate([90,0,90])tube(22,48,0,360,0);
+}
+if(layers[7])component("fixed",0,0){
+color("#977364")translate([136.50000,-107.00000,255.00000])rotate([90,0,0])tube(21,78,14,360,0);
+color("#738fa7")translate([136.50000,-83.00000,255.00000])rotate([90,0,0])tube(27,9,14,360,0);
+color("#977364")translate([136.50000,-146.00000,210.00000])tube(21,93,14,360,0);
+color("#977364")translate([136.50000,-146.00000,252.00000])rotate([90,0,90])tube(22,32,0,360,0);
+color("#977364")translate([45.50000,-107.00000,255.00000])rotate([90,0,0])tube(21,78,14,360,0);
+color("#738fa7")translate([45.50000,-83.00000,255.00000])rotate([90,0,0])tube(27,9,14,360,0);
+color("#977364")translate([45.50000,-146.00000,210.00000])tube(21,93,14,360,0);
+color("#977364")translate([45.50000,-146.00000,252.00000])rotate([90,0,90])tube(22,32,0,360,0);
+color("#977364")translate([-45.50000,-107.00000,255.00000])rotate([90,0,0])tube(21,78,14,360,0);
+color("#738fa7")translate([-45.50000,-83.00000,255.00000])rotate([90,0,0])tube(27,9,14,360,0);
+color("#977364")translate([-45.50000,-146.00000,210.00000])tube(21,93,14,360,0);
+color("#977364")translate([-45.50000,-146.00000,252.00000])rotate([90,0,90])tube(22,32,0,360,0);
+color("#977364")translate([-136.50000,-107.00000,255.00000])rotate([90,0,0])tube(21,78,14,360,0);
+color("#738fa7")translate([-136.50000,-83.00000,255.00000])rotate([90,0,0])tube(27,9,14,360,0);
+color("#977364")translate([-136.50000,-146.00000,210.00000])tube(21,93,14,360,0);
+color("#977364")translate([-136.50000,-146.00000,252.00000])rotate([90,0,90])tube(22,32,0,360,0);
+color("#977364")translate([0.00000,-146.00000,158.00000])rotate([90,0,90])tube(26,331,18,360,0);
+color("#202e3e")translate([136.50000,107.00000,255.00000])rotate([90,0,0])tube(21,78,14,360,0);
+color("#738fa7")translate([136.50000,83.00000,255.00000])rotate([90,0,0])tube(27,9,14,360,0);
+color("#344858")translate([136.50000,146.00000,210.00000])tube(21,93,14,360,0);
+color("#344858")translate([136.50000,146.00000,252.00000])rotate([90,0,90])tube(22,32,0,360,0);
+color("#202e3e")translate([45.50000,107.00000,255.00000])rotate([90,0,0])tube(21,78,14,360,0);
+color("#738fa7")translate([45.50000,83.00000,255.00000])rotate([90,0,0])tube(27,9,14,360,0);
+color("#344858")translate([45.50000,146.00000,210.00000])tube(21,93,14,360,0);
+color("#344858")translate([45.50000,146.00000,252.00000])rotate([90,0,90])tube(22,32,0,360,0);
+color("#202e3e")translate([-45.50000,107.00000,255.00000])rotate([90,0,0])tube(21,78,14,360,0);
+color("#738fa7")translate([-45.50000,83.00000,255.00000])rotate([90,0,0])tube(27,9,14,360,0);
+color("#344858")translate([-45.50000,146.00000,210.00000])tube(21,93,14,360,0);
+color("#344858")translate([-45.50000,146.00000,252.00000])rotate([90,0,90])tube(22,32,0,360,0);
+color("#202e3e")translate([-136.50000,107.00000,255.00000])rotate([90,0,0])tube(21,78,14,360,0);
+color("#738fa7")translate([-136.50000,83.00000,255.00000])rotate([90,0,0])tube(27,9,14,360,0);
+color("#344858")translate([-136.50000,146.00000,210.00000])tube(21,93,14,360,0);
+color("#344858")translate([-136.50000,146.00000,252.00000])rotate([90,0,90])tube(22,32,0,360,0);
+color("#344858")translate([0.00000,146.00000,158.00000])rotate([90,0,90])tube(38,331,18,360,0);
+color("#bdcedc")translate([-178.00000,146.00000,158.00000])rotate([90,0,90])tube(39,27,29,360,0);
+color("#e4a247")translate([0.00000,93.00000,289.00000])rotate([90,0,90])tube(7,340,0,360,0);
+color("#344858")translate([136.50000,93.00000,280.00000])tube(8,26,0,360,0);
+color("#344858")translate([45.50000,93.00000,280.00000])tube(8,26,0,360,0);
+color("#344858")translate([-45.50000,93.00000,280.00000])tube(8,26,0,360,0);
+color("#344858")translate([-136.50000,93.00000,280.00000])tube(8,26,0,360,0);
+}
+if(layers[8])component("fixed",0,0){
+color("#202e3e")translate([231.00000,0.00000,0.00000])rotate([90,0,90])tube(65,18,0,360,0);
+color("#738fa7")translate([242.00000,0.00000,0.00000])rotate([90,0,90])tube(46.8,6,0,360,0);
+color("#e4a247")translate([246.00000,0.00000,0.00000])rotate([90,0,90])tube(10,6,0,360,0);
+color("#202e3e")translate([231.00000,-106.00000,94.00000])rotate([90,0,90])tube(31,18,0,360,0);
+color("#738fa7")translate([242.00000,-106.00000,94.00000])rotate([90,0,90])tube(22.32,6,0,360,0);
+color("#e4a247")translate([246.00000,-106.00000,94.00000])rotate([90,0,90])tube(10,6,0,360,0);
+color("#738fa7")translate([174.00000,-106.00000,94.00000])rotate([90,0,90])tube(41,93,0,360,0);
+color("#202e3e")translate([231.00000,0.00000,155.00000])rotate([90,0,90])tube(40,18,0,360,0);
+color("#738fa7")translate([242.00000,0.00000,155.00000])rotate([90,0,90])tube(28.799999999999997,6,0,360,0);
+color("#e4a247")translate([246.00000,0.00000,155.00000])rotate([90,0,90])tube(10,6,0,360,0);
+color("#738fa7")translate([174.00000,0.00000,155.00000])rotate([90,0,90])tube(50,93,0,360,0);
+color("#202e3e")translate([231.00000,104.00000,93.00000])rotate([90,0,90])tube(31,18,0,360,0);
+color("#738fa7")translate([242.00000,104.00000,93.00000])rotate([90,0,90])tube(22.32,6,0,360,0);
+color("#e4a247")translate([246.00000,104.00000,93.00000])rotate([90,0,90])tube(10,6,0,360,0);
+color("#738fa7")translate([174.00000,104.00000,93.00000])rotate([90,0,90])tube(41,93,0,360,0);
+color("#202e3e")translate([231.00000,-48.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-53.31250,-37.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-58.62500,-30.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-63.93750,-22.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-69.25000,-15.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-74.56250,-7.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-79.87500,0.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-85.18750,7.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-90.50000,15.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-95.81250,22.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-101.12500,30.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-106.43750,37.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-111.75000,45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-117.06250,52.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-122.37500,60.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-127.68750,67.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-133.00000,75.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-132.18750,77.93750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-131.37500,80.87500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-130.56250,83.81250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-129.75000,86.75000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-128.93750,89.68750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-128.12500,92.62500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-127.31250,95.56250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-126.50000,98.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-125.68750,101.43750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-124.87500,104.37500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-124.06250,107.31250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-123.25000,110.25000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-122.43750,113.18750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-121.62500,116.12500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-120.81250,119.06250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-120.00000,122.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-113.50000,126.43750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-107.00000,130.87500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-100.50000,135.31250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-94.00000,139.75000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-87.50000,144.18750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-81.00000,148.62500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-74.50000,153.06250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-68.00000,157.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-61.50000,161.93750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-55.00000,166.37500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-48.50000,170.81250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-42.00000,175.25000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-35.50000,179.68750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-29.00000,184.12500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-22.50000,188.56250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-16.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-14.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-12.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-10.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-8.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-6.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-4.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-2.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,0.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,2.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,4.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,6.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,8.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,10.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,12.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,14.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,16.00000,193.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,22.50000,188.56250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,29.00000,184.12500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,35.50000,179.68750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,42.00000,175.25000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,48.50000,170.81250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,55.00000,166.37500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,61.50000,161.93750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,68.00000,157.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,74.50000,153.06250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,81.00000,148.62500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,87.50000,144.18750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,94.00000,139.75000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,100.50000,135.31250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,107.00000,130.87500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,113.50000,126.43750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,120.00000,122.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,120.81250,119.06250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,121.62500,116.12500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,122.43750,113.18750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,123.25000,110.25000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,124.06250,107.31250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,124.87500,104.37500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,125.68750,101.43750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,126.50000,98.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,127.31250,95.56250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,128.12500,92.62500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,128.93750,89.68750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,129.75000,86.75000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,130.56250,83.81250])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,131.37500,80.87500])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,132.18750,77.93750])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,133.00000,75.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,127.68750,67.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,122.37500,60.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,117.06250,52.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,111.75000,45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,106.43750,37.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,101.12500,30.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,95.81250,22.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,90.50000,15.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,85.18750,7.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,79.87500,0.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,74.56250,-7.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,69.25000,-15.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,63.93750,-22.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,58.62500,-30.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,53.31250,-37.50000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,48.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,42.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,36.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,30.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,24.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,18.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,12.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,6.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,0.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-6.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-12.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-18.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-24.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-30.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-36.00000,-45.00000])cube([16,9,9],center=true);
+color("#202e3e")translate([231.00000,-42.00000,-45.00000])cube([16,9,9],center=true);
+}
+if(layers[9])component("fixed",0,0){
+color("#202e3e")translate([0.00000,0.00000,334.00000])cube([370,142,12],center=true);
+color("#202e3e")translate([0.00000,-65.00000,317.00000])cube([370,11,35],center=true);
+color("#202e3e")translate([0.00000,65.00000,317.00000])cube([370,11,35],center=true);
+color("#738fa7")translate([0.00000,-29.00000,342.00000])cube([340,3,5],center=true);
+color("#738fa7")translate([0.00000,-23.00000,342.00000])cube([340,3,5],center=true);
+color("#738fa7")translate([0.00000,-17.00000,342.00000])cube([340,3,5],center=true);
+color("#738fa7")translate([0.00000,-11.00000,342.00000])cube([340,3,5],center=true);
+color("#738fa7")translate([0.00000,-5.00000,342.00000])cube([340,3,5],center=true);
+color("#344858")translate([123.00000,36.00000,347.00000])tube(22,18,0,360,0);
+color("#738fa7")translate([-185.00000,0.00000,149.00000])cube([6,139,132],center=true);
+color("#bdcedc")translate([-185.00000,0.00000,254.00000])cube([6,136,73],center=true);
+color("#738fa7")translate([185.00000,0.00000,149.00000])cube([6,139,132],center=true);
+color("#bdcedc")translate([185.00000,0.00000,254.00000])cube([6,136,73],center=true);
+}
